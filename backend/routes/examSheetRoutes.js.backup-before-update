@@ -1,0 +1,69 @@
+﻿const express = require("express");
+const multer = require("multer");
+const path = require("path");
+const crypto = require("crypto");
+const fs = require("fs");
+
+const {
+    uploadExamSheet,
+    getExamSheets,
+    viewExamSheet,
+    downloadExamSheet
+} = require("../controllers/examSheetController");
+const requireAdmin = require("../middleware/requireAdmin");
+
+const router = express.Router();
+
+const uploadDirectory = path.resolve(
+    __dirname,
+    "../uploads/exam-sheets"
+);
+
+fs.mkdirSync(uploadDirectory, { recursive: true });
+
+const allowedTypes = {
+    ".pdf": ["application/pdf"],
+    ".doc": ["application/msword"],
+    ".docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ".xls": ["application/vnd.ms-excel"],
+    ".xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ".ppt": ["application/vnd.ms-powerpoint"],
+    ".pptx": ["application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ".jpg": ["image/jpeg"],
+    ".jpeg": ["image/jpeg"],
+    ".png": ["image/png"]
+};
+
+const storage = multer.diskStorage({
+    destination: (req, file, callback) => {
+        callback(null, uploadDirectory);
+    },
+    filename: (req, file, callback) => {
+        const extension = path.extname(file.originalname).toLowerCase();
+        callback(null, `${crypto.randomUUID()}${extension}`);
+    }
+});
+
+const upload = multer({
+    storage,
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (req, file, callback) => {
+        const extension = path.extname(file.originalname).toLowerCase();
+        const validMimeTypes = allowedTypes[extension];
+
+        if (!validMimeTypes || !validMimeTypes.includes(file.mimetype)) {
+            return callback(
+                new Error("Unsupported file type. Upload PDF, Word, Excel, PowerPoint, JPG or PNG.")
+            );
+        }
+
+        callback(null, true);
+    }
+});
+
+router.get("/", getExamSheets);
+router.post("/", requireAdmin, upload.single("file"), uploadExamSheet);
+router.get("/:id/view", viewExamSheet);
+router.get("/:id/download", downloadExamSheet);
+
+module.exports = router;
